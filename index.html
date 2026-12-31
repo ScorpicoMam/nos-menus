@@ -1,0 +1,113 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Nos menus</title>
+<meta name="claude:search" content="Planificateur de repas en français : recettes à glisser dans un planning hebdomadaire, semaines à 7 ou à 4 personnes, repas du plan personnel et liste de courses calculée. Style pastel.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* layout: recettes à gauche, semaine à droite, courses dessous */
+:root{--bg:#f7f4ff;--card:#fff;--fg:#2b2547;--mut:#6c6690;--line:#e4def7;--acc:#7252e0;--onacc:#fff;--mint:#d5f5e8;--peach:#ffe3d3}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#17142a;--card:#221e3b;--fg:#f1eefe;--mut:#b2acd4;--line:#3a3460;--acc:#b39cff;--onacc:#17142a;--mint:#1d4237;--peach:#4d3027;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#17142a;--card:#221e3b;--fg:#f1eefe;--mut:#b2acd4;--line:#3a3460;--acc:#b39cff;--onacc:#17142a;--mint:#1d4237;--peach:#4d3027;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,sans-serif;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:12px 32px}
+.wrap{max-width:1100px;margin:0 auto}
+h1,h2,h3{font-family:Georgia,serif;margin:0 0 8px}h1{font-size:1.9rem}h2{font-size:1.15rem}h3{font-size:1rem}
+button,input,textarea{font:inherit;color:inherit}
+button{min-height:40px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:6px 12px;cursor:pointer}
+button.pri,button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--onacc);font-weight:700}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.shell{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:700px){.shell{grid-template-columns:220px minmax(0,1fr)}.side{position:sticky;top:12px;align-self:start;max-height:92vh;overflow:auto}}
+.card{background:var(--card);border-radius:18px;padding:12px;min-width:0;margin-bottom:12px}
+.rec{display:flex;gap:4px;margin-top:6px}.rec .pick{flex:1;text-align:left;min-width:0;overflow-wrap:anywhere;cursor:grab}
+.day{background:var(--card);border-radius:18px;padding:12px;margin-bottom:8px}
+.slots{display:grid;gap:6px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.slot{border:2px dashed var(--line);border-radius:12px;padding:6px;min-height:64px;display:flex;flex-direction:column;gap:4px;min-width:0;overflow-wrap:anywhere}
+.slot.mine{background:var(--mint)}.slot.full{border-style:solid}.slot.over{border-color:var(--acc)}
+.slot small{color:var(--mut)}.slot button{min-height:32px;padding:2px 8px;font-size:.85rem}
+.item{display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding:8px 0}.item input{width:26px;height:26px;accent-color:var(--acc);flex:none}
+.item input:checked+span{text-decoration:line-through;color:var(--mut)}
+.mut{color:var(--mut);font-size:.9rem}
+dialog{border:0;border-radius:20px;background:var(--card);color:var(--fg);width:min(520px,94vw);padding:18px}
+dialog::backdrop{background:#0006}
+dialog label{display:block;font-weight:700;margin-top:10px}
+dialog input:not([type=checkbox]),dialog textarea{width:100%;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:8px;min-height:44px}
+</style>
+<div class="wrap">
+<h1>Nos menus</h1>
+<div id="note" class="mut" role="status">Chargement de vos données…</div>
+<div class="bar" id="top"></div>
+<div class="shell"><aside class="side" id="side"></aside><main id="main"></main></div>
+</div>
+<dialog id="dlg"></dialog>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const dt=s=>new Date(s+'T12:00');
+const plus=(s,n)=>{const d=dt(s);d.setDate(d.getDate()+n);return iso(d)};
+const monday=s=>plus(s,-((dt(s).getDay()+6)%7));
+const fmt=(s,o)=>dt(s).toLocaleDateString('fr-FR',o);
+const isoWeek=s=>{const d=dt(plus(monday(s),3));return 1+Math.floor((d-new Date(d.getFullYear(),0,1,12))/6048e5+1e-6)};
+const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const SLOTS=[['fm','Midi famille',0],['fs','Soir famille',0],['mm','Mon midi',1],['ms','Mon soir',1]];
+const EX=[['Pâtes bolognaise',4,'400 g pâtes\n400 g viande hachée\n500 g sauce tomate\n1 oignons'],['Gratin de courgettes',4,'1 kg courgettes\n3 œufs\n200 ml crème\n100 g fromage râpé'],['Dahl de lentilles',4,'300 g lentilles corail\n400 ml lait de coco\n400 g tomates concassées\n1 oignons\n300 g riz']];
+let data={},ready=false,save,remove,week=monday(iso(new Date())),sel=null;
+const wk=()=>data['w-'+week]??{k:'week',slots:{},got:{}};
+const people=()=>wk().n??(isoWeek(week)%2?4:7);
+const recipes=()=>Object.entries(data).filter(([,v])=>v.k==='recipe').map(([id,v])=>({id,...v})).sort((a,b)=>a.name.localeCompare(b.name));
+function note(t){$('#note').textContent=t;$('#note').hidden=!t}
+function put(id,v){if(!ready){note('Encore un instant, vos données chargent.');return}data[id]=v;render();save(id,v)}
+const setWeek=p=>put('w-'+week,{...wk(),...p});
+function portions(i,key){const s=wk().slots||{};if(key[0]==='m')return 1;const mine=data[s[i+'-m'+key[1]]]?1:0;return Math.max(0,people()-mine)}
+function courses(){const tot={},s=wk().slots||{};
+for(let i=0;i<7;i++)for(const[key]of SLOTS){const r=data[s[i+'-'+key]];if(!r)continue;const f=portions(i,key)/(r.serv||1);
+for(const line of r.ing.split('\n').map(x=>x.trim()).filter(Boolean)){const m=line.match(/^(\d+(?:[.,]\d+)?)?\s*(?:(kg|g|ml|cl|l|cs|cc)(?=\s))?\s*(.+)$/i);let q=m[1]?parseFloat(m[1].replace(',','.'))*f:0,u=(m[2]||'').toLowerCase();
+if(u==='kg'){q*=1000;u='g'}if(u==='l'){q*=1000;u='ml'}if(u==='cl'){q*=10;u='ml'}
+const k=m[3].toLowerCase()+'|'+u;tot[k]??={n:m[3],u,q:0};tot[k].q+=q}}
+return Object.entries(tot).sort((a,b)=>a[1].n.localeCompare(b[1].n)).map(([k,v])=>{const q=v.u==='g'||v.u==='ml'?Math.ceil(v.q):Math.ceil(v.q*2-1e-9)/2;return{k,t:(q?q.toLocaleString('fr-FR')+(v.u?' '+v.u:'')+' ':'')+v.n}})}
+function menuText(){const s=wk().slots||{};return 'Menus de la semaine du '+fmt(week,{day:'numeric',month:'long'})+'\n'+[0,1,2,3,4,5,6].map(i=>'\n'+fmt(plus(week,i),{weekday:'long',day:'numeric'})+'\n'+SLOTS.filter(x=>!x[2]).map(([k,l])=>'- '+(k==='fm'?'Midi : ':'Soir : ')+(data[s[i+'-'+k]]?.name??'à décider')).join('\n')).join('\n')}
+function render(){const n=people(),s=wk().slots||{},got=wk().got||{};
+$('#top').innerHTML=`<button data-a="wk" data-x="-7" aria-label="Semaine précédente">‹</button><b>Semaine ${isoWeek(week)}, du ${fmt(week,{day:'numeric',month:'long'})}</b><button data-a="wk" data-x="7" aria-label="Semaine suivante">›</button><button data-a="n" data-x="7" aria-pressed="${n===7}">À 7</button><button data-a="n" data-x="4" aria-pressed="${n===4}">À 4</button>`;
+const list=mine=>recipes().filter(r=>!!r.mine===mine).map(r=>`<div class="rec"><button class="pick" draggable="true" data-a="sel" data-x="${r.id}" aria-pressed="${sel===r.id}">${esc(r.name)}</button><button data-a="edit" data-x="${r.id}" aria-label="Modifier ${esc(r.name)}">✎</button></div>`).join('');
+$('#side').innerHTML=`<div class="card"><h2>Mes recettes</h2><p class="mut">${sel?'Touchez maintenant une case du planning.':'Glissez une recette, ou touchez-la puis touchez une case.'}</p><h3>Famille</h3>${list(false)||'<p class="mut">Aucune recette.</p>'}<h3 style="margin-top:12px">Mon plan</h3>${list(true)||'<p class="mut">Ajoutez les repas de votre plan.</p>'}<div class="bar" style="margin:10px 0 0"><button class="pri" data-a="new">+ Recette</button>${recipes().length?'':'<button data-a="ex">Charger 3 exemples</button>'}</div></div>`;
+const c=courses();
+$('#main').innerHTML=[0,1,2,3,4,5,6].map(i=>`<section class="day"><h3>${fmt(plus(week,i),{weekday:'long',day:'numeric',month:'short'})}</h3><div class="slots">${SLOTS.map(([k,l,m])=>{const r=data[s[i+'-'+k]],key=i+'-'+k;return `<div class="slot ${m?'mine':''} ${r?'full':''}" data-slot="${key}"><small>${l}</small>${r?`<b>${esc(r.name)}</b><button data-a="clear" data-x="${key}">Retirer</button>`:`<button data-a="place" data-x="${key}" aria-label="Placer dans ${l}">+</button>`}</div>`}).join('')}</div></section>`).join('')+
+`<section class="card"><h2>Liste de courses</h2>${c.map(x=>`<label class="item"><input type="checkbox" data-g="${esc(x.k)}" ${got[x.k]?'checked':''}><span>${esc(x.t)}</span></label>`).join('')||'<p class="mut">Placez des recettes dans la semaine : la liste se calcule toute seule.</p>'}<div class="bar" style="margin:10px 0 0"><button class="pri" data-a="copyc">Copier la liste</button><button data-a="copym">Copier les menus famille</button></div></section>`}
+function copy(text,b){const fail=()=>{$('#dlg').innerHTML=`<form method="dialog"><label>Sélectionnez puis copiez<textarea rows="12">${esc(text)}</textarea></label><p><button>Fermer</button></p></form>`;$('#dlg').showModal()};
+navigator.clipboard?navigator.clipboard.writeText(text).then(()=>b.textContent='Copié',fail):fail()}
+function form(id){const r=data[id]||{},d=$('#dlg');
+d.innerHTML=`<form><h2>${id?'Modifier la recette':'Nouvelle recette'}</h2><label>Nom<input id="fn" required value="${esc(r.name)}"></label><label>Pour combien de personnes ?<input id="fs" type="number" min="1" required value="${r.serv||4}"></label><label>Ingrédients, un par ligne<textarea id="fi" rows="7" placeholder="400 g pâtes&#10;3 œufs&#10;200 ml crème">${esc(r.ing)}</textarea></label><label><input id="fm" type="checkbox" ${r.mine?'checked':''}> Repas de mon plan personnel</label><p class="bar"><button class="pri">Enregistrer</button><button type="button" id="no">Annuler</button>${id?'<button type="button" id="rm">Supprimer</button>':''}</p></form>`;
+d.querySelector('form').onsubmit=e=>{e.preventDefault();d.close();put(id||'r-'+nid(),{k:'recipe',name:$('#fn').value.trim(),serv:+$('#fs').value,ing:$('#fi').value,mine:$('#fm').checked})};
+$('#no').onclick=()=>d.close();
+if(id)$('#rm').onclick=e=>{const b=e.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Confirmer la suppression';return}d.close();delete data[id];render();remove(id)};
+d.showModal()}
+function place(key,id){const m=key.slice(-2)[0]==='m';if(!!data[id]?.mine!==m){note(m?'Cette case attend un repas de « Mon plan ».':'Cette case attend une recette « Famille ».');return}note('');setWeek({slots:{...wk().slots,[key]:id}})}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,x=b.dataset.x;
+if(a==='wk'){week=plus(week,+x);render()}
+if(a==='n')setWeek({n:+x});
+if(a==='sel'){sel=sel===x?null:x;render()}
+if(a==='place'){if(sel)place(x,sel);else note('Touchez d’abord une recette, puis la case.')}
+if(a==='clear')setWeek({slots:{...wk().slots,[x]:''}});
+if(a==='new')form();if(a==='edit')form(x);
+if(a==='ex')EX.forEach(([name,serv,ing],i)=>put('r-ex'+i,{k:'recipe',name,serv,ing,mine:false}));
+if(a==='copyc')copy(courses().filter(c=>!wk().got?.[c.k]).map(c=>'- '+c.t).join('\n'),b);
+if(a==='copym')copy(menuText(),b)});
+document.addEventListener('change',e=>{if(e.target.dataset.g)setWeek({got:{...wk().got,[e.target.dataset.g]:e.target.checked}})});
+document.addEventListener('dragstart',e=>{const b=e.target.closest?.('[data-a=sel]');if(b)e.dataTransfer.setData('text/plain',b.dataset.x)});
+document.addEventListener('dragover',e=>{if(e.target.closest?.('[data-slot]'))e.preventDefault()});
+document.addEventListener('drop',e=>{const s=e.target.closest?.('[data-slot]');if(!s)return;e.preventDefault();const id=e.dataTransfer.getData('text/plain');if(data[id])place(s.dataset.slot,id)});
+function local(){try{data=JSON.parse(localStorage.getItem('menus')||'{}')}catch(e){}
+save=remove=()=>{try{localStorage.setItem('menus',JSON.stringify(data))}catch(e){note('Impossible d’enregistrer sur cet appareil.')}};ready=true;note('Aperçu : les données restent sur cet appareil uniquement.');render()}
+async function start(){render();
+const c=window.claude,db=c&&await c.use('db'),user=c&&await c.use('user'),uid=user&&await user.id();
+if(!db||!uid)return local();
+const col=db.collection('data/users/'+uid),q={};
+const run=(id,f)=>{q[id]=(q[id]||Promise.resolve()).then(f).then(()=>note(''),()=>note('Dernière modification non enregistrée. Vérifiez la connexion et recommencez.'))};
+save=(id,v)=>run(id,()=>col.doc(id).set(v));remove=id=>run(id,()=>col.doc(id).delete());
+const slow=setTimeout(()=>note('Vos données ne sont pas encore accessibles. Vérifiez la connexion.'),10000);
+col.onSnapshot(s=>{data=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));if(!s.metadata.fromCache){clearTimeout(slow);ready=true;note('')}render()},()=>{clearTimeout(slow);note('Impossible de lire vos données pour le moment.')})}
+start();
+</script>
+
+</body></html>
